@@ -1,0 +1,130 @@
+import math
+import random
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+
+
+class Aircraft:
+    def _init_(self, aid, x, y, altitude, speed, heading_deg, color):
+        self.id = aid
+        self.x = x
+        self.y = y
+        self.altitude = altitude
+        self.speed = speed
+        self.heading_deg = heading_deg
+        self.color = color
+
+    def update_position(self, dt=1.0):
+        rad = math.radians(self.heading_deg)
+        dx = self.speed * dt * math.sin(rad)
+        dy = self.speed * dt * math.cos(rad)
+        self.x += dx
+        self.y += dy
+
+        
+        if self.x > 100: self.x = -100
+        if self.x < -100: self.x = 100
+        if self.y > 100: self.y = -100
+        if self.y < -100: self.y = 100
+
+
+
+class TrafficControlSystem:
+    def _init_(self):
+        self.aircraft = []
+        self.separation_distance = 20.0
+        self.separation_altitude = 1000.0
+
+    def add_aircraft(self, ac):
+        self.aircraft.append(ac)
+
+    def detect_conflicts(self):
+        conflicts = []
+        for i in range(len(self.aircraft)):
+            for j in range(i + 1, len(self.aircraft)):
+                a = self.aircraft[i]
+                b = self.aircraft[j]
+                d = math.hypot(a.x - b.x, a.y - b.y)
+                alt_diff = abs(a.altitude - b.altitude)
+                if d < self.separation_distance and alt_diff < self.separation_altitude:
+                    conflicts.append((a, b))
+        return conflicts
+
+    def resolve_conflict(self, a, b):
+        a.heading_deg = (a.heading_deg + 25) % 360
+        b.heading_deg = (b.heading_deg - 25) % 360
+
+    def update(self):
+        for ac in self.aircraft:
+            ac.update_position(0.5)
+        conflicts = self.detect_conflicts()
+        for a, b in conflicts:
+            self.resolve_conflict(a, b)
+        return conflicts
+
+
+
+tcs = TrafficControlSystem()
+colors = ["red", "cyan", "yellow", "orange", "lime"]
+
+for i in range(5):
+    ac = Aircraft(
+        f"AC{i+1}",
+        random.uniform(-80, 80),
+        random.uniform(-80, 80),
+        random.choice([30000, 31000, 32000]),
+        speed=random.uniform(1.5, 3.0),
+        heading_deg=random.randint(0, 360),
+        color=colors[i % len(colors)]
+    )
+    tcs.add_aircraft(ac)
+
+
+
+fig, ax = plt.subplots(figsize=(6,6))
+ax.set_xlim(-100, 100)
+ax.set_ylim(-100, 100)
+ax.set_facecolor("black")
+ax.set_title("Air Traffic Control - DAA Simulation", color="white")
+ax.set_xticks([])
+ax.set_yticks([])
+for spine in ax.spines.values():
+    spine.set_edgecolor("lime")
+
+for r in [40, 80, 100]:
+    ax.add_patch(plt.Circle((0, 0), r, color="green", fill=False, linestyle="dotted", alpha=0.5))
+
+
+scat = ax.scatter([], [], s=80)
+labels = [ax.text(0, 0, "", color=ac.color, fontsize=8, ha="center", va="bottom") for ac in tcs.aircraft]
+status_text = ax.text(0, -110, "", color="white", ha="center")
+
+
+
+def update(frame):
+    conflicts = tcs.update()
+    xs = [ac.x for ac in tcs.aircraft]
+    ys = [ac.y for ac in tcs.aircraft]
+    cs = [ac.color for ac in tcs.aircraft]
+    scat.set_offsets(list(zip(xs, ys)))
+    scat.set_color(cs)
+
+    
+    for i, ac in enumerate(tcs.aircraft):
+        labels[i].set_position((ac.x, ac.y + 4))
+        labels[i].set_text(ac.id)
+
+    
+    if conflicts:
+        ctext = ", ".join(f"{a.id}-{b.id}" for a,b in conflicts)
+        status_text.set_text(f"⚠ Conflict detected: {ctext}")
+        status_text.set_color("red")
+    else:
+        status_text.set_text("All clear.")
+        status_text.set_color("lime")
+
+    return scat, *labels, status_text
+
+
+ani = animation.FuncAnimation(fig, update, frames=200, interval=200, blit=True)
+plt.show()
